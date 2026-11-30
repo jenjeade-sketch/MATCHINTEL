@@ -55,6 +55,10 @@ function App() {
   const [rolloverChallengeId, setRolloverChallengeId] = useState(null);
   const [rolloverLoading, setRolloverLoading] = useState(false);
   const [rolloverError, setRolloverError] = useState("");
+  const [apiMatches, setApiMatches] = useState([]);
+  const [apiLoading, setApiLoading] = useState(false);
+  const [apiError, setApiError] = useState("");
+  const [apiNotice, setApiNotice] = useState("");
 
   useEffect(() => {
     let mounted = true;
@@ -70,10 +74,58 @@ function App() {
     };
   }, []);
 
-  const filteredMatches = useMemo(() => demoMatches.filter(match =>
+  const filteredMatches = useMemo(() => apiMatches.filter(match =>
     (sport === "All Sports" || match.sport === sport) &&
     `${match.home} ${match.away} ${match.league}`.toLowerCase().includes(search.toLowerCase())
-  ), [sport, search]);
+  ), [apiMatches, sport, search]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadSportsMatches() {
+      if (!["Live Scores", "Fixtures", "Results"].includes(activeNav)) return;
+      setApiLoading(true);
+      setApiError("");
+      setApiNotice("");
+      try {
+        const params = new URLSearchParams();
+        if (activeNav === "Live Scores") params.set("mode", "live");
+        else {
+          params.set("mode", "date");
+          params.set("date", new Date().toISOString().slice(0, 10));
+          if (activeNav === "Results") params.set("status", "FT");
+        }
+        const response = await fetch(`/api/football?${params.toString()}`);
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "Sports data request failed.");
+        const mapped = (payload.response || []).map(item => ({
+          id: String(item.fixture.id),
+          sport: "Football",
+          league: item.league?.name || "Football",
+          home: item.teams?.home?.name || "Home",
+          away: item.teams?.away?.name || "Away",
+          score: `${item.goals?.home ?? "-"} : ${item.goals?.away ?? "-"}`,
+          status: item.fixture?.status?.elapsed != null
+            ? `${item.fixture.status.elapsed}'`
+            : (item.fixture?.status?.short || new Date(item.fixture?.date).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})),
+          live: ["1H","HT","2H","ET","P","LIVE"].includes(item.fixture?.status?.short)
+        }));
+        if (active) {
+          setApiMatches(mapped);
+          if (mapped.length === 0) setApiNotice("No football matches were returned for this view. This may be normal for the selected date or your API plan.");
+        }
+      } catch (error) {
+        if (active) {
+          setApiMatches([]);
+          setApiError(error.message || "Could not load sports data.");
+        }
+      } finally {
+        if (active) setApiLoading(false);
+      }
+    }
+    loadSportsMatches();
+    return () => { active = false; };
+  }, [activeNav]);
+
 
   useEffect(() => {
     let active = true;
@@ -332,18 +384,21 @@ function App() {
         </>}
 
         {(activeNav === "Live Scores" || activeNav === "Fixtures" || activeNav === "Results") && <section className="section page-section">
-          <div className="section-heading"><div><div className="eyebrow">MATCHINTEL MATCH CENTRE</div><h2>{activeNav}</h2><p className="muted">Search sample match cards while live sports data integration is being configured.</p></div></div>
+          <div className="section-heading"><div><div className="eyebrow">MATCHINTEL MATCH CENTRE</div><h2>{activeNav}</h2><p className="muted">Live football data supplied by API-FOOTBALL when available. Other sports will be connected separately.</p></div></div>
           <div className="match-toolbar">
             <div className="sport-tabs"><button className={sport === "All Sports" ? "tab active" : "tab"} onClick={() => setSport("All Sports")}>All Sports</button>
               {sports.map(([, name]) => <button key={name} className={sport === name ? "tab active" : "tab"} onClick={() => setSport(name)}>{name}</button>)}</div>
             <label className="search-box"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search teams or leagues..."/></label>
           </div>
+          {apiLoading && <p className="muted">Loading live football data...</p>}
+          {apiError && <div className="notice-card"><h3>Sports data unavailable</h3><p>{apiError}</p><p>Check that API_SPORTS_KEY is saved in Vercel and the latest deployment is ready.</p></div>}
+          {apiNotice && !apiLoading && <p className="demo-note">{apiNotice}</p>}
           <div className="match-grid">{filteredMatches.map(match => <article className="match-card" key={match.id}>
             <div className="match-card-top"><span>{match.league} · {match.sport}</span><button className="star-button" onClick={() => toggleFavorite(match.id)}><Star size={17} fill={favorites.includes(match.id) ? "#f4bd55" : "none"} color={favorites.includes(match.id) ? "#f4bd55" : "currentColor"}/></button></div>
             <div className="teams"><div className="team"><span className="team-mark">{match.home.slice(0,1)}</span><b>{match.home}</b></div><div className="score"><strong>{match.score}</strong><span className={match.live ? "match-live" : "match-time"}>{match.status}</span></div><div className="team away"><span className="team-mark away-mark">{match.away.slice(0,1)}</span><b>{match.away}</b></div></div>
-            <div className="match-card-bottom"><span>{favorites.includes(match.id) ? "Saved to this session" : "Sample match"}</span><button onClick={() => go("Predictions")}>Analysis <ChevronRight size={14}/></button></div>
+            <div className="match-card-bottom"><span>{favorites.includes(match.id) ? "Saved to this session" : "API-FOOTBALL data"}</span><button onClick={() => go("Predictions")}>Analysis <ChevronRight size={14}/></button></div>
           </article>)}</div>
-          <p className="demo-note">DEMO DATA ONLY — scores, teams and match times above are illustrative and are not current live results.</p>
+          <p className="demo-note">Football data depends on API coverage, subscription limits and provider update times. Other sports are not connected yet.</p>
         </section>}
 
         {activeNav === "Livestream" && <section className="section page-section">
