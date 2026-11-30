@@ -51,6 +51,10 @@ function App() {
   const [rollStake, setRollStake] = useState("1000");
   const [rollOdds, setRollOdds] = useState("1.50");
   const [rollResult, setRollResult] = useState("pending");
+  const [rollSelection, setRollSelection] = useState("");
+  const [rolloverChallengeId, setRolloverChallengeId] = useState(null);
+  const [rolloverLoading, setRolloverLoading] = useState(false);
+  const [rolloverError, setRolloverError] = useState("");
 
   useEffect(() => {
     let mounted = true;
@@ -70,6 +74,55 @@ function App() {
     (sport === "All Sports" || match.sport === sport) &&
     `${match.home} ${match.away} ${match.league}`.toLowerCase().includes(search.toLowerCase())
   ), [sport, search]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadRollover() {
+      if (!session?.user?.id) {
+        setRollover([]);
+        setRolloverChallengeId(null);
+        return;
+      }
+      setRolloverLoading(true);
+      setRolloverError("");
+      const { data: challenges, error: challengeError } = await supabase
+        .from("rollover_challenges")
+        .select("id, start_date, duration_days, status")
+        .eq("user_id", session.user.id)
+        .eq("status", "active")
+        .order("created_at", { ascending: false })
+        .limit(1);
+      if (challengeError) {
+        if (active) { setRolloverError(challengeError.message); setRolloverLoading(false); }
+        return;
+      }
+      const challenge = challenges?.[0];
+      if (!challenge) {
+        if (active) { setRollover([]); setRolloverChallengeId(null); setRolloverLoading(false); }
+        return;
+      }
+      const { data: days, error: daysError } = await supabase
+        .from("rollover_days")
+        .select("id, day_number, selection, stake, odds, outcome, notes")
+        .eq("challenge_id", challenge.id)
+        .eq("user_id", session.user.id)
+        .order("day_number", { ascending: true });
+      if (!active) return;
+      if (daysError) setRolloverError(daysError.message);
+      else {
+        setRolloverChallengeId(challenge.id);
+        setRollover((days || []).map(day => ({
+          id: day.id, dayNumber: day.day_number, date: day.notes || challenge.start_date,
+          stake: Number(day.stake), odds: Number(day.odds || 0),
+          result: day.outcome === "won" ? "win" : day.outcome === "lost" ? "loss" : day.outcome,
+          selection: day.selection
+        })));
+      }
+      setRolloverLoading(false);
+    }
+    loadRollover();
+    return () => { active = false; };
+  }, [session?.user?.id]);
 
   function openAuth(mode = "login") {
     setAuthMode(mode);
@@ -124,14 +177,56 @@ function App() {
       : [...current, id]);
   }
 
-  function addRolloverDay(event) {
+  async function addRolloverDay(event) {
     event.preventDefault();
-    if (!rollDate || !rollStake || Number(rollStake) <= 0 || Number(rollOdds) <= 1) return;
-    setRollover(old => [...old, {
-      id: `${Date.now()}`, date: rollDate, stake: Number(rollStake),
-      odds: Number(rollOdds), result: rollResult
-    }].sort((a, b) => a.date.localeCompare(b.date)));
-    setRollDate("");
+    if (!session?.user?.id) {
+      setRolloverError("Please sign in to save your rollover challenge.");
+      openAuth("login");
+      return;
+    }
+    if (!rollDate || !rollStake || Number(rollStake) <= 0 || Number(rollOdds) <= 1 || !rollSelection.trim()) return;
+    setRolloverLoading(true);
+    setRolloverError("");
+    try {
+      let challengeId = rolloverChallengeId;
+      if (!challengeId) {
+        const { data: challenge, error: createError } = await supabase
+          .from("rollover_challenges")
+          .insert({
+            user_id: session.user.id, title: "60-Day Daily Rollover Challenge",
+            starting_stake: Number(rollStake), duration_days: 60,
+            start_date: rollDate, status: "active"
+          }).select("id").single();
+        if (createError) throw createError;
+        challengeId = challenge.id;
+        setRolloverChallengeId(challengeId);
+      }
+      const { data: savedDay, error: saveError } = await supabase
+        .from("rollover_days")
+        .insert({
+          challenge_id: challengeId, user_id: session.user.id,
+          day_number: Math.max(0, ...rollover.map(day => day.dayNumber || 0)) + 1, selection: rollSelection.trim(), notes: rollDate,
+          stake: Number(rollStake), odds: Number(rollOdds),
+          outcome: rollResult === "win" ? "won" : rollResult === "loss" ? "lost" : rollResult
+        }).select("id").single();
+      if (saveError) throw saveError;
+      setRollover(old => [...old, {
+        id: savedDay.id, dayNumber: Math.max(0, ...rollover.map(day => day.dayNumber || 0)) + 1, date: rollDate, stake: Number(rollStake),
+        odds: Number(rollOdds), result: rollResult, selection: rollSelection.trim()
+      }].sort((a, b) => a.date.localeCompare(b.date)));
+      setRollDate("");
+      setRollSelection("");
+    } catch (error) {
+      setRolloverError(error.message || "Could not save this tracking day.");
+    } finally {
+      setRolloverLoading(false);
+    }
+  }
+
+  async function deleteRolloverDay(id) {
+    const { error } = await supabase.from("rollover_days").delete().eq("id", id);
+    if (error) { setRolloverError(error.message); return; }
+    setRollover(old => old.filter(item => item.id !== id));
   }
 
   const rolloverWins = rollover.filter(day => day.result === "win").length;
@@ -270,12 +365,15 @@ function App() {
           <div className="roll-stats"><div><strong>{rollover.length}/60</strong><span>Days recorded</span></div><div><strong>{rolloverWins}</strong><span>Wins</span></div><div><strong>{rolloverLosses}</strong><span>Losses</span></div></div>
           <form className="roll-form" onSubmit={addRolloverDay}>
             <label>Date<input type="date" required value={rollDate} onChange={e => setRollDate(e.target.value)}/></label>
+            <label>Daily selection<input type="text" required placeholder="e.g. Team to win" value={rollSelection} onChange={e => setRollSelection(e.target.value)}/></label>
             <label>Stake amount<input type="number" min="1" required value={rollStake} onChange={e => setRollStake(e.target.value)}/></label>
             <label>Decimal odds<input type="number" min="1.01" step="0.01" required value={rollOdds} onChange={e => setRollOdds(e.target.value)}/></label>
             <label>Outcome<select value={rollResult} onChange={e => setRollResult(e.target.value)}><option value="pending">Pending</option><option value="win">Win</option><option value="loss">Loss</option><option value="void">Void</option></select></label>
-            <button className="primary-button"><Plus size={16}/> Add tracking day</button>
+            <button className="primary-button" disabled={rolloverLoading}><Plus size={16}/> {rolloverLoading ? "Saving..." : "Add tracking day"}</button>
           </form>
-          <div className="roll-list">{rollover.length === 0 ? <p className="muted">No days recorded yet. Your entries remain in this browser session only.</p> : rollover.map((day, index) => <div className="roll-row" key={day.id}><b>Day {index + 1}</b><span>{day.date}</span><span>Stake: {day.stake.toLocaleString()}</span><span>Odds: {day.odds.toFixed(2)}</span><span className={`result-${day.result}`}>{day.result}</span><button className="icon-button" onClick={() => setRollover(old => old.filter(item => item.id !== day.id))}><Minus size={14}/></button></div>)}</div>
+          {!session && <p className="muted">Sign in to save your challenge across devices.</p>}
+          {rolloverError && <p className="auth-error">{rolloverError}</p>}
+          <div className="roll-list">{rolloverLoading && rollover.length === 0 ? <p className="muted">Loading your saved challenge...</p> : rollover.length === 0 ? <p className="muted">No days recorded yet. Add your first day to save it to your account.</p> : rollover.map((day, index) => <div className="roll-row" key={day.id}><b>Day {day.dayNumber || index + 1}</b><span>{day.date}</span><span>{day.selection}</span><span>Stake: {day.stake.toLocaleString()}</span><span>Odds: {day.odds.toFixed(2)}</span><span className={`result-${day.result}`}>{day.result}</span><button className="icon-button" onClick={() => deleteRolloverDay(day.id)} aria-label="Delete tracking day"><Minus size={14}/></button></div>)}</div>
           <p className="demo-note">Responsible gambling: 18+ only where lawful. Set limits, never chase losses, and do not stake money you cannot afford to lose. Laws vary by country.</p>
         </section>}
 
