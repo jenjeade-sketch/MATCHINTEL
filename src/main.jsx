@@ -115,11 +115,24 @@ function App() {
       setApiNotice("");
       try {
         const params = new URLSearchParams();
-        if (activeNav === "Live Scores") params.set("mode", "live");
-        else {
+        if (activeNav === "Live Scores") {
+          params.set("mode", "live");
+        } else if (activeNav === "Fixtures") {
+          const today = new Date();
+          const future = new Date(today);
+          future.setDate(future.getDate() + 14);
+          const formatDate = date => {
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, "0");
+            const day = String(date.getDate()).padStart(2, "0");
+            return `${year}-${month}-${day}`;
+          };
+          params.set("mode", "upcoming");
+          params.set("from", formatDate(today));
+          params.set("to", formatDate(future));
+        } else {
           params.set("mode", "date");
           params.set("date", new Date().toISOString().slice(0, 10));
-          if (activeNav === "Results") params.set("status", "FT");
         }
         const response = await fetch(`/api/football?${params.toString()}`);
         const payload = await response.json();
