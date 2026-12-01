@@ -59,6 +59,7 @@ function App() {
   const [apiLoading, setApiLoading] = useState(false);
   const [apiError, setApiError] = useState("");
   const [apiNotice, setApiNotice] = useState("");
+  const [liveGroupBy, setLiveGroupBy] = useState("country");
 
   useEffect(() => {
     let mounted = true;
@@ -76,8 +77,18 @@ function App() {
 
   const filteredMatches = useMemo(() => apiMatches.filter(match =>
     (sport === "All Sports" || match.sport === sport) &&
-    `${match.home} ${match.away} ${match.league}`.toLowerCase().includes(search.toLowerCase())
+    `${match.home} ${match.away} ${match.league} ${match.country}`.toLowerCase().includes(search.toLowerCase())
   ), [apiMatches, sport, search]);
+
+  const groupedMatches = useMemo(() => {
+    const groups = new Map();
+    for (const match of filteredMatches) {
+      const label = liveGroupBy === "league" ? (match.league || "Other competitions") : liveGroupBy === "time" ? (match.kickoffTime || "Time unavailable") : (match.country || "Other countries");
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push(match);
+    }
+    return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [filteredMatches, liveGroupBy]);
 
   useEffect(() => {
     let active = true;
@@ -101,6 +112,8 @@ function App() {
           id: String(item.fixture.id),
           sport: "Football",
           league: item.league?.name || "Football",
+          country: item.league?.country || "International",
+          kickoffTime: item.fixture?.date ? new Date(item.fixture.date).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : "Time unavailable",
           home: item.teams?.home?.name || "Home",
           away: item.teams?.away?.name || "Away",
           score: `${item.goals?.home ?? "-"} : ${item.goals?.away ?? "-"}`,
@@ -388,16 +401,19 @@ function App() {
           <div className="match-toolbar">
             <div className="sport-tabs"><button className={sport === "All Sports" ? "tab active" : "tab"} onClick={() => setSport("All Sports")}>All Sports</button>
               {sports.map(([, name]) => <button key={name} className={sport === name ? "tab active" : "tab"} onClick={() => setSport(name)}>{name}</button>)}</div>
-            <label className="search-box"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search teams or leagues..."/></label>
+            <div className="match-tools-right"><label className="group-select">Group by <select value={liveGroupBy} onChange={e => setLiveGroupBy(e.target.value)}><option value="country">Country</option><option value="league">League</option><option value="time">Kick-off time</option></select></label><label className="search-box"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search teams, leagues or countries..."/></label></div>
           </div>
           {apiLoading && <p className="muted">Loading live football data...</p>}
           {apiError && <div className="notice-card"><h3>Sports data unavailable</h3><p>{apiError}</p><p>Check that API_SPORTS_KEY is saved in Vercel and the latest deployment is ready.</p></div>}
           {apiNotice && !apiLoading && <p className="demo-note">{apiNotice}</p>}
-          <div className="match-grid">{filteredMatches.map(match => <article className="match-card" key={match.id}>
-            <div className="match-card-top"><span>{match.league} · {match.sport}</span><button className="star-button" onClick={() => toggleFavorite(match.id)}><Star size={17} fill={favorites.includes(match.id) ? "#f4bd55" : "none"} color={favorites.includes(match.id) ? "#f4bd55" : "currentColor"}/></button></div>
-            <div className="teams"><div className="team"><span className="team-mark">{match.home.slice(0,1)}</span><b>{match.home}</b></div><div className="score"><strong>{match.score}</strong><span className={match.live ? "match-live" : "match-time"}>{match.status}</span></div><div className="team away"><span className="team-mark away-mark">{match.away.slice(0,1)}</span><b>{match.away}</b></div></div>
-            <div className="match-card-bottom"><span>{favorites.includes(match.id) ? "Saved to this session" : "API-FOOTBALL data"}</span><button onClick={() => go("Predictions")}>Analysis <ChevronRight size={14}/></button></div>
-          </article>)}</div>
+          {groupedMatches.map(([groupLabel, matches]) => <section className="match-group" key={groupLabel}>
+            <div className="match-group-heading"><h3>{groupLabel}</h3><span>{matches.length} {matches.length === 1 ? "match" : "matches"}</span></div>
+            <div className="match-grid">{matches.map(match => <article className="match-card" key={match.id}>
+              <div className="match-card-top"><span>{match.country} · {match.league} · {match.sport}</span><button className="star-button" onClick={() => toggleFavorite(match.id)}><Star size={17} fill={favorites.includes(match.id) ? "#f4bd55" : "none"} color={favorites.includes(match.id) ? "#f4bd55" : "currentColor"}/></button></div>
+              <div className="teams"><div className="team"><span className="team-mark">{match.home.slice(0,1)}</span><b>{match.home}</b></div><div className="score"><strong>{match.score}</strong><span className={match.live ? "match-live" : "match-time"}>{match.status}</span><small className="kickoff-time">{match.kickoffTime}</small></div><div className="team away"><span className="team-mark away-mark">{match.away.slice(0,1)}</span><b>{match.away}</b></div></div>
+              <div className="match-card-bottom"><span>{favorites.includes(match.id) ? "Saved to this session" : "API-FOOTBALL data"}</span><button onClick={() => go("Predictions")}>Analysis <ChevronRight size={14}/></button></div>
+            </article>)}</div>
+          </section>)}
           <p className="demo-note">Football data depends on API coverage, subscription limits and provider update times. Other sports are not connected yet.</p>
         </section>}
 
