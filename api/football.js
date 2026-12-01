@@ -14,11 +14,17 @@ export default async function handler(req, res) {
   const mode = typeof req.query.mode === "string" ? req.query.mode : "date";
   const params = new URLSearchParams();
 
-  if (mode === "live") {
+  if (mode === "details") {
+    const fixture = typeof req.query.fixture === "string" ? req.query.fixture : "";
+    if (!/^\\d+$/.test(fixture)) {
+      return res.status(400).json({ error: "A valid fixture ID is required." });
+    }
+    params.set("fixture", fixture);
+  } else if (mode === "live") {
     params.set("live", "all");
   } else if (mode === "date") {
     const date = typeof req.query.date === "string" ? req.query.date : "";
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
       return res.status(400).json({
         error: "A valid date in YYYY-MM-DD format is required."
       });
@@ -29,6 +35,32 @@ export default async function handler(req, res) {
   }
 
   try {
+    if (mode === "details") {
+      const headers = { "x-apisports-key": apiKey };
+      const fixture = params.get("fixture");
+      const [eventsResponse, statsResponse] = await Promise.all([
+        fetch(`https://v3.football.api-sports.io/fixtures/events?fixture=${fixture}`, { headers }),
+        fetch(`https://v3.football.api-sports.io/fixtures/statistics?fixture=${fixture}`, { headers })
+      ]);
+      const [eventsBody, statsBody] = await Promise.all([
+        eventsResponse.json(), statsResponse.json()
+      ]);
+      const providerErrors = [eventsBody.errors, statsBody.errors].filter(
+        errors => errors && Object.keys(errors).length > 0
+      );
+      if (!eventsResponse.ok || !statsResponse.ok || providerErrors.length) {
+        return res.status(502).json({
+          error: "The provider could not load match details.",
+          details: providerErrors
+        });
+      }
+      res.setHeader("Cache-Control", "s-maxage=15, stale-while-revalidate=30");
+      return res.status(200).json({
+        events: eventsBody.response || [],
+        statistics: statsBody.response || []
+      });
+    }
+
     const upstream = await fetch(
       `https://v3.football.api-sports.io/fixtures?${params.toString()}`,
       {
