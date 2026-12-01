@@ -477,7 +477,44 @@ function App() {
               <div className="detail-score"><strong>{selectedMatch.score}</strong><span>{getLiveClock(selectedMatch)}</span></div>
               <div className="detail-team"><span className="team-mark away-mark">{selectedMatch.away.slice(0,1)}</span><b>{selectedMatch.away}</b></div>
             </div>
-            {detailsLoading && <div className="notice-card"><p>Loading match events and statistics…</p></div>}
+            {matchDetails && <section className="detail-section">
+              <div className="section-heading"><div><div className="eyebrow">FORM & HISTORY</div><h2>Recent form and head-to-head</h2></div></div>
+              <div className="form-comparison-grid">
+                {[
+                  {label:selectedMatch.home,items:matchDetails.homeRecent || [],teamId:selectedMatch.homeTeamId},
+                  {label:selectedMatch.away,items:matchDetails.awayRecent || [],teamId:selectedMatch.awayTeamId}
+                ].map((team,index)=><article className="form-card" key={team.label}>
+                  <h3>{team.label}</h3>
+                  {team.items.length ? <div className="recent-results">
+                    {team.items.map((item,resultIndex)=>{
+                      const isHome=item.teams?.home?.id===team.teamId;
+                      const scored=isHome?item.goals?.home:item.goals?.away;
+                      const conceded=isHome?item.goals?.away:item.goals?.home;
+                      const outcome=scored==null||conceded==null?"—":scored>conceded?"W":scored<conceded?"L":"D";
+                      return <div className="recent-result" key={item.fixture?.id || resultIndex}>
+                        <span className={`form-outcome form-${outcome.toLowerCase()}`}>{outcome}</span>
+                        <span className="recent-opponent">{isHome?item.teams?.away?.name:item.teams?.home?.name}</span>
+                        <b>{scored ?? "—"} - {conceded ?? "—"}</b>
+                        <small>{item.fixture?.date?new Date(item.fixture.date).toLocaleDateString(): "Date unavailable"}</small>
+                      </div>;
+                    })}
+                  </div> : <p className="muted">Recent results are not available for this team.</p>}
+                </article>)}
+              </div>
+              <article className="h2h-card">
+                <div className="h2h-heading"><h3>Previous meetings</h3><span>Last {Math.min(5,(matchDetails.headToHead || []).length)} supplied</span></div>
+                {matchDetails.headToHead?.length ? <div className="h2h-list">
+                  {matchDetails.headToHead.map((item,index)=><div className="h2h-row" key={item.fixture?.id || index}>
+                    <span>{item.fixture?.date?new Date(item.fixture.date).toLocaleDateString():"Date unavailable"}</span>
+                    <b>{item.teams?.home?.name || "Home"}</b>
+                    <strong>{item.goals?.home ?? "—"} : {item.goals?.away ?? "—"}</strong>
+                    <b>{item.teams?.away?.name || "Away"}</b>
+                    <small>{item.league?.name || ""}</small>
+                  </div>)}
+                </div> : <p className="muted">No previous meetings were supplied for these teams.</p>}
+              </article>
+            </section>}
+            {detailsLoading && <div className="notice-card"><p>Loading match events, statistics and team form…</p></div>}
             {detailsError && <div className="notice-card"><p className="error-message">{detailsError}</p><button className="secondary-button" onClick={() => openMatchDetails(selectedMatch)}>Try again</button></div>}
             {matchDetails && <>
               <section className="detail-section">
