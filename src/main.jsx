@@ -136,7 +136,16 @@ function App() {
       }
     }
     loadSportsMatches();
-    return () => { active = false; };
+
+    // Refresh live scores automatically while the Live Scores page is open.
+    const refreshTimer = activeNav === "Live Scores"
+      ? window.setInterval(loadSportsMatches, 30000)
+      : null;
+
+    return () => {
+      active = false;
+      if (refreshTimer) window.clearInterval(refreshTimer);
+    };
   }, [activeNav]);
 
 
