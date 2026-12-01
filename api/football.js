@@ -1,3 +1,5 @@
+const responseCache = new Map();
+
 export default async function handler(req, res) {
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
@@ -44,6 +46,19 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Unsupported mode." });
   }
 
+  const cacheKey = mode === "details"
+    ? `details:${params.toString()}:${req.query.homeTeam || ""}:${req.query.awayTeam || ""}`
+    : `${mode}:${params.toString()}`;
+  const cacheTtl = mode === "live" ? 15 * 60 * 1000
+    : mode === "upcoming" ? 6 * 60 * 60 * 1000
+    : mode === "details" ? 30 * 60 * 1000
+    : 30 * 60 * 1000;
+  const cached = responseCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    res.setHeader("Cache-Control", `s-maxage=${Math.floor(cacheTtl / 1000)}, stale-while-revalidate=${Math.floor(cacheTtl / 1000)}`);
+    return res.status(200).json(cached.payload);
+  }
+
   try {
     if (mode === "details") {
       const headers = { "x-apisports-key": apiKey };
@@ -78,8 +93,7 @@ export default async function handler(req, res) {
       }
       const lineupsAvailable = lineupsResponse.ok &&
         !(lineupsBody.errors && Object.keys(lineupsBody.errors).length > 0);
-      res.setHeader("Cache-Control", "s-maxage=15, stale-while-revalidate=30");
-      return res.status(200).json({
+      const payload = {
         events: eventsBody.response || [],
         statistics: statsBody.response || [],
         lineups: lineupsAvailable ? (lineupsBody.response || []) : [],
@@ -87,7 +101,10 @@ export default async function handler(req, res) {
         headToHead: h2hBody?.response || [],
         homeRecent: homeFormBody?.response || [],
         awayRecent: awayFormBody?.response || []
-      });
+      };
+      responseCache.set(cacheKey, { payload, expiresAt: Date.now() + cacheTtl });
+      res.setHeader("Cache-Control", `s-maxage=${Math.floor(cacheTtl / 1000)}, stale-while-revalidate=${Math.floor(cacheTtl / 1000)}`);
+      return res.status(200).json(payload);
     }
 
     const upstream = await fetch(
@@ -116,10 +133,12 @@ export default async function handler(req, res) {
         : "s-maxage=300, stale-while-revalidate=600"
     );
 
-    return res.status(200).json({
+    const payload = {
       results: body.results || 0,
       response: body.response || []
-    });
+    };
+    responseCache.set(cacheKey, { payload, expiresAt: Date.now() + cacheTtl });
+    return res.status(200).json(payload);
   } catch (error) {
     return res.status(502).json({
       error: "Unable to contact the sports data provider."
