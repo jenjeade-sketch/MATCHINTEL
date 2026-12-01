@@ -103,7 +103,9 @@ export default async function handler(req, res) {
     if (!upstream.ok || (body.errors && Object.keys(body.errors).length > 0)) {
       return res.status(502).json({
         error: "The sports data provider returned an error.",
-        details: body.errors || upstream.statusText
+        providerStatus: upstream.status,
+        details: body.errors || body.message || upstream.statusText,
+        requestMode: mode
       });
     }
 
