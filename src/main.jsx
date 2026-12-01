@@ -267,6 +267,7 @@ function App() {
     setMatchDetails(null);
     setDetailsError("");
     setDetailsLoading(true);
+    go("Match Details");
     try {
       const response = await fetch(`/api/football?mode=details&fixture=${encodeURIComponent(match.id)}`);
       const payload = await response.json();
@@ -455,31 +456,55 @@ function App() {
               <div className="match-card-top"><span>{match.country} · {match.league} · {match.sport}</span><button className="star-button" onClick={() => toggleFavorite(match.id)}><Star size={17} fill={favorites.includes(match.id) ? "#f4bd55" : "none"} color={favorites.includes(match.id) ? "#f4bd55" : "currentColor"}/></button></div>
               <div className="teams"><div className="team"><span className="team-mark">{match.home.slice(0,1)}</span><b>{match.home}</b></div><div className="score"><strong>{match.score}</strong><span className={match.live ? "match-live" : "match-time"}>{getLiveClock(match)}</span><small className="kickoff-time">{match.kickoffTime}</small></div><div className="team away"><span className="team-mark away-mark">{match.away.slice(0,1)}</span><b>{match.away}</b></div></div>
               <div className="match-card-bottom"><span>{favorites.includes(match.id) ? "Saved to this session" : "API-FOOTBALL data"}</span><button onClick={() => openMatchDetails(match)}>Match details <ChevronRight size={14}/></button></div>
-              {selectedMatch?.id === match.id && <div className="match-details-inline" style={{padding:"16px",borderTop:"1px solid var(--border, rgba(255,255,255,.12))"}}>
-                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}>
-                  <b>{selectedMatch.home} vs {selectedMatch.away} — Match Centre</b>
-                  <button className="secondary-button" onClick={() => {setSelectedMatch(null);setMatchDetails(null);setDetailsError("");}}>Close</button>
-                </div>
-                {detailsLoading && <p className="muted">Loading events and statistics…</p>}
-                {detailsError && <p role="alert" style={{color:"#ff8585"}}>{detailsError}</p>}
-                {matchDetails && <>
-                  <h4>Events</h4>
-                  {matchDetails.events?.length ? matchDetails.events.map((event,index)=><div key={index} style={{padding:"8px 0",borderBottom:"1px solid var(--border, rgba(255,255,255,.12))"}}>
-                    <b>{event.time?.elapsed ?? "—"}'{event.time?.extra ? `+${event.time.extra}` : ""} · {event.type || "Event"} — {event.detail || "Update"}</b>
-                    <div className="muted">{event.team?.name || ""}{event.player?.name ? ` · ${event.player.name}` : ""}{event.assist?.name ? ` · Assist: ${event.assist.name}` : ""}</div>
-                  </div>) : <p className="muted">No events available for this match yet.</p>}
-                  <h4 style={{marginTop:16}}>Team statistics</h4>
-                  {matchDetails.statistics?.length ? <div className="feature-grid">{matchDetails.statistics.map((team,index)=><article className="market-card" key={team.team?.id || index}>
-                    <b>{team.team?.name || `Team ${index+1}`}</b>
-                    {(team.statistics || []).map((stat,statIndex)=><div key={stat.type || statIndex} style={{display:"flex",justifyContent:"space-between",gap:10,padding:"4px 0"}}><span>{stat.type}</span><strong>{stat.value ?? "—"}</strong></div>)}
-                  </article>)}</div> : <p className="muted">Statistics not supplied for this fixture.</p>}
-                </>}
-              </div>}
             </article>)}</div>
           </section>)}
           <p className="demo-note">Football data depends on API coverage, subscription limits and provider update times. Other sports are not connected yet.</p>
         </section>}
 
+        {activeNav === "Match Details" && <section className="section page-section match-detail-page">
+          <button className="secondary-button" onClick={() => go("Live Scores")} style={{marginBottom:22}}>← Back to matches</button>
+          {selectedMatch ? <>
+            <div className="eyebrow">MATCHINTEL · FULL MATCH CENTRE</div>
+            <h2>{selectedMatch.home} vs {selectedMatch.away}</h2>
+            <p className="muted">{selectedMatch.country} · {selectedMatch.league} · {selectedMatch.kickoffTime}</p>
+            <div className="detail-scoreboard">
+              <div className="detail-team"><span className="team-mark">{selectedMatch.home.slice(0,1)}</span><b>{selectedMatch.home}</b></div>
+              <div className="detail-score"><strong>{selectedMatch.score}</strong><span>{getLiveClock(selectedMatch)}</span></div>
+              <div className="detail-team"><span className="team-mark away-mark">{selectedMatch.away.slice(0,1)}</span><b>{selectedMatch.away}</b></div>
+            </div>
+            {detailsLoading && <div className="notice-card"><p>Loading match events and statistics…</p></div>}
+            {detailsError && <div className="notice-card"><p className="error-message">{detailsError}</p><button className="secondary-button" onClick={() => openMatchDetails(selectedMatch)}>Try again</button></div>}
+            {matchDetails && <>
+              <section className="detail-section">
+                <div className="section-heading"><div><div className="eyebrow">SIDE-BY-SIDE COMPARISON</div><h2>Team statistics</h2></div></div>
+                {matchDetails.statistics?.length ? <div className="comparison-table-wrap">
+                  <table className="comparison-table">
+                    <thead><tr><th>{matchDetails.statistics[0]?.team?.name || selectedMatch.home}</th><th>Statistic</th><th>{matchDetails.statistics[1]?.team?.name || selectedMatch.away}</th></tr></thead>
+                    <tbody>{(matchDetails.statistics[0]?.statistics || []).map((stat,index)=>{
+                      const awayStat=matchDetails.statistics[1]?.statistics?.find(item=>item.type===stat.type);
+                      const homeValue=stat.value ?? "—";
+                      const awayValue=awayStat?.value ?? "—";
+                      const numeric=value=>typeof value==="number"?value:typeof value==="string"&&value.endsWith("%")?Number(value.slice(0,-1)):NaN;
+                      const homeNumber=numeric(homeValue), awayNumber=numeric(awayValue);
+                      return <tr key={stat.type || index}><td className={homeNumber>awayNumber?"stat-better":""}>{homeValue}</td><th>{stat.type}</th><td className={awayNumber>homeNumber?"stat-better":""}>{awayValue}</td></tr>;
+                    })}</tbody>
+                  </table>
+                </div> : <p className="muted">Team statistics are not available for this fixture yet.</p>}
+              </section>
+              <section className="detail-section">
+                <div className="section-heading"><div><div className="eyebrow">MATCH TIMELINE</div><h2>Goals, cards and substitutions</h2></div></div>
+                {matchDetails.events?.length ? <div className="event-timeline">
+                  {matchDetails.events.map((event,index)=><article className="event-row" key={index}>
+                    <span className="event-minute">{event.time?.elapsed ?? "—"}'{event.time?.extra ? `+${event.time.extra}` : ""}</span>
+                    <span className="event-symbol">{event.type==="Goal"?"⚽":event.detail?.toLowerCase().includes("red")?"🟥":event.type==="Card"?"🟨":event.type==="subst"?"🔄":"•"}</span>
+                    <div><b>{event.type || "Match event"} · {event.detail || "Update"}</b><p>{event.team?.name || ""}{event.player?.name ? ` · ${event.player.name}` : ""}{event.assist?.name ? ` · Assist: ${event.assist.name}` : ""}{event.assist?.name && event.assist?.number ? ` (#${event.assist.number})` : ""}</p></div>
+                  </article>)}
+                </div> : <p className="muted">No events have been supplied for this fixture yet.</p>}
+              </section>
+            </>}
+            <p className="demo-note">Statistics and events depend on the competition and provider coverage. A highlighted value indicates the higher numerical figure, not necessarily better performance.</p>
+          </> : <div className="notice-card"><h3>No match selected</h3><p>Return to Live Scores and choose Match details on a fixture.</p></div>}
+        </section>}
         {activeNav === "Livestream" && <section className="section page-section">
           <div className="eyebrow">WATCH THE ACTION</div><h2>Official livestream directory</h2>
           <div className="notice-card"><Radio size={28}/><h3>Broadcaster integration is not connected yet</h3><p>This section is reserved for official broadcaster websites, apps and authorised embedded streams. Availability and viewing rights depend on your country and the broadcaster's terms.</p><span className="status-pill">Awaiting licensed provider links</span></div>
