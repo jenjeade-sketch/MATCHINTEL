@@ -16,7 +16,7 @@ export default async function handler(req, res) {
 
   if (mode === "details") {
     const fixture = typeof req.query.fixture === "string" ? req.query.fixture : "";
-    if (!/^\\d+$/.test(fixture)) {
+    if (!/^\d+$/.test(fixture)) {
       return res.status(400).json({ error: "A valid fixture ID is required." });
     }
     params.set("fixture", fixture);
@@ -24,7 +24,7 @@ export default async function handler(req, res) {
     params.set("live", "all");
   } else if (mode === "date") {
     const date = typeof req.query.date === "string" ? req.query.date : "";
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       return res.status(400).json({
         error: "A valid date in YYYY-MM-DD format is required."
       });
