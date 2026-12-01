@@ -136,7 +136,12 @@ function App() {
         }
         const response = await fetch(`/api/football?${params.toString()}`);
         const payload = await response.json();
-        if (!response.ok) throw new Error(payload.error || "Sports data request failed.");
+        if (!response.ok) {
+          const providerDetail = payload.details
+            ? (typeof payload.details === "string" ? payload.details : JSON.stringify(payload.details))
+            : "";
+          throw new Error([payload.error || "Sports data request failed.", providerDetail].filter(Boolean).join(" — "));
+        }
         const mapped = (payload.response || []).map(item => ({
           id: String(item.fixture.id),
           sport: "Football",
