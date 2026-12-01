@@ -132,6 +132,8 @@ function App() {
           kickoffTime: item.fixture?.date ? new Date(item.fixture.date).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : "Time unavailable",
           home: item.teams?.home?.name || "Home",
           away: item.teams?.away?.name || "Away",
+          homeTeamId: item.teams?.home?.id ?? null,
+          awayTeamId: item.teams?.away?.id ?? null,
           score: `${item.goals?.home ?? "-"} : ${item.goals?.away ?? "-"}`,
           elapsedBase: item.fixture?.status?.elapsed ?? null,
           statusShort: item.fixture?.status?.short || "",
@@ -269,7 +271,10 @@ function App() {
     setDetailsLoading(true);
     go("Match Details");
     try {
-      const response = await fetch(`/api/football?mode=details&fixture=${encodeURIComponent(match.id)}`);
+      const detailParams = new URLSearchParams({mode:"details",fixture:String(match.id)});
+      if (match.homeTeamId) detailParams.set("homeTeam", String(match.homeTeamId));
+      if (match.awayTeamId) detailParams.set("awayTeam", String(match.awayTeamId));
+      const response = await fetch(`/api/football?${detailParams.toString()}`);
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Could not load match details.");
       setMatchDetails(payload);
