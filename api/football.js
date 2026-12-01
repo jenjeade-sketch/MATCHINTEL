@@ -38,14 +38,24 @@ export default async function handler(req, res) {
     if (mode === "details") {
       const headers = { "x-apisports-key": apiKey };
       const fixture = params.get("fixture");
-      const [eventsResponse, statsResponse, lineupsResponse] = await Promise.all([
+      const homeTeam = typeof req.query.homeTeam === "string" && /^\d+$/.test(req.query.homeTeam) ? req.query.homeTeam : "";
+      const awayTeam = typeof req.query.awayTeam === "string" && /^\d+$/.test(req.query.awayTeam) ? req.query.awayTeam : "";
+      const detailRequests = [
         fetch(`https://v3.football.api-sports.io/fixtures/events?fixture=${fixture}`, { headers }),
         fetch(`https://v3.football.api-sports.io/fixtures/statistics?fixture=${fixture}`, { headers }),
         fetch(`https://v3.football.api-sports.io/fixtures/lineups?fixture=${fixture}`, { headers })
-      ]);
-      const [eventsBody, statsBody, lineupsBody] = await Promise.all([
-        eventsResponse.json(), statsResponse.json(), lineupsResponse.json()
-      ]);
+      ];
+      if (homeTeam && awayTeam) {
+        detailRequests.push(
+          fetch(`https://v3.football.api-sports.io/fixtures/headtohead?h2h=${homeTeam}-${awayTeam}&last=5`, { headers }),
+          fetch(`https://v3.football.api-sports.io/fixtures?team=${homeTeam}&last=5`, { headers }),
+          fetch(`https://v3.football.api-sports.io/fixtures?team=${awayTeam}&last=5`, { headers })
+        );
+      }
+      const detailResponses = await Promise.all(detailRequests);
+      const [eventsBody, statsBody, lineupsBody, h2hBody, homeFormBody, awayFormBody] = await Promise.all(
+        detailResponses.map(response => response.json())
+      );
       const providerErrors = [eventsBody.errors, statsBody.errors].filter(
         errors => errors && Object.keys(errors).length > 0
       );
@@ -62,7 +72,10 @@ export default async function handler(req, res) {
         events: eventsBody.response || [],
         statistics: statsBody.response || [],
         lineups: lineupsAvailable ? (lineupsBody.response || []) : [],
-        lineupsAvailable
+        lineupsAvailable,
+        headToHead: h2hBody?.response || [],
+        homeRecent: homeFormBody?.response || [],
+        awayRecent: awayFormBody?.response || []
       });
     }
 
