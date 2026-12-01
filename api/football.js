@@ -128,9 +128,7 @@ export default async function handler(req, res) {
 
     res.setHeader(
       "Cache-Control",
-      mode === "live"
-        ? "s-maxage=20, stale-while-revalidate=40"
-        : "s-maxage=300, stale-while-revalidate=600"
+      `s-maxage=${Math.floor(cacheTtl / 1000)}, stale-while-revalidate=${Math.floor(cacheTtl / 1000)}`
     );
 
     const payload = {
