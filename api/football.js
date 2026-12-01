@@ -38,12 +38,13 @@ export default async function handler(req, res) {
     if (mode === "details") {
       const headers = { "x-apisports-key": apiKey };
       const fixture = params.get("fixture");
-      const [eventsResponse, statsResponse] = await Promise.all([
+      const [eventsResponse, statsResponse, lineupsResponse] = await Promise.all([
         fetch(`https://v3.football.api-sports.io/fixtures/events?fixture=${fixture}`, { headers }),
-        fetch(`https://v3.football.api-sports.io/fixtures/statistics?fixture=${fixture}`, { headers })
+        fetch(`https://v3.football.api-sports.io/fixtures/statistics?fixture=${fixture}`, { headers }),
+        fetch(`https://v3.football.api-sports.io/fixtures/lineups?fixture=${fixture}`, { headers })
       ]);
-      const [eventsBody, statsBody] = await Promise.all([
-        eventsResponse.json(), statsResponse.json()
+      const [eventsBody, statsBody, lineupsBody] = await Promise.all([
+        eventsResponse.json(), statsResponse.json(), lineupsResponse.json()
       ]);
       const providerErrors = [eventsBody.errors, statsBody.errors].filter(
         errors => errors && Object.keys(errors).length > 0
@@ -54,10 +55,14 @@ export default async function handler(req, res) {
           details: providerErrors
         });
       }
+      const lineupsAvailable = lineupsResponse.ok &&
+        !(lineupsBody.errors && Object.keys(lineupsBody.errors).length > 0);
       res.setHeader("Cache-Control", "s-maxage=15, stale-while-revalidate=30");
       return res.status(200).json({
         events: eventsBody.response || [],
-        statistics: statsBody.response || []
+        statistics: statsBody.response || [],
+        lineups: lineupsAvailable ? (lineupsBody.response || []) : [],
+        lineupsAvailable
       });
     }
 
