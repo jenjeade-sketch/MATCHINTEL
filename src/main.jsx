@@ -492,6 +492,33 @@ function App() {
                 </div> : <p className="muted">Team statistics are not available for this fixture yet.</p>}
               </section>
               <section className="detail-section">
+                <div className="section-heading"><div><div className="eyebrow">TEAM SHEETS</div><h2>Starting lineups & formations</h2></div></div>
+                {matchDetails.lineups?.length ? <div className="lineups-grid">
+                  {matchDetails.lineups.map((teamLineup,index)=><article className="lineup-card" key={teamLineup.team?.id || teamLineup.team?.name || index}>
+                    <div className="lineup-heading">
+                      <div><h3>{teamLineup.team?.name || (index===0?selectedMatch.home:selectedMatch.away)}</h3><span>{teamLineup.formation || "Formation not supplied"}</span></div>
+                      <span className="lineup-badge">STARTING XI</span>
+                    </div>
+                    <div className="lineup-list">
+                      {(teamLineup.startXI || []).map((entry,playerIndex)=><div className="lineup-player" key={entry.player?.id || playerIndex}>
+                        <span className="lineup-number">{entry.player?.number ?? "—"}</span>
+                        <span className="lineup-player-name">{entry.player?.name || "Player name unavailable"}</span>
+                        <span className="lineup-position">{entry.player?.pos || ""}{entry.player?.grid ? ` · ${entry.player.grid}` : ""}</span>
+                      </div>)}
+                    </div>
+                    {teamLineup.substitutes?.length > 0 && <details className="substitutes-list">
+                      <summary>Substitutes ({teamLineup.substitutes.length})</summary>
+                      {teamLineup.substitutes.map((entry,subIndex)=><div className="lineup-player" key={entry.player?.id || subIndex}>
+                        <span className="lineup-number">{entry.player?.number ?? "—"}</span>
+                        <span className="lineup-player-name">{entry.player?.name || "Player name unavailable"}</span>
+                        <span className="lineup-position">{entry.player?.pos || "Substitute"}</span>
+                      </div>)}
+                    </details>}
+                    {teamLineup.coach?.name && <p className="lineup-coach">Coach: {teamLineup.coach.name}</p>}
+                  </article>)}
+                </div> : <p className="muted">Lineups have not been released or are not included in the provider's coverage for this fixture.</p>}
+              </section>
+              <section className="detail-section">
                 <div className="section-heading"><div><div className="eyebrow">MATCH TIMELINE</div><h2>Goals, cards and substitutions</h2></div></div>
                 {matchDetails.events?.length ? <div className="event-timeline">
                   {matchDetails.events.map((event,index)=><article className="event-row" key={index}>
