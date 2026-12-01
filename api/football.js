@@ -53,6 +53,7 @@ export default async function handler(req, res) {
         );
       }
       const detailResponses = await Promise.all(detailRequests);
+      const [eventsResponse, statsResponse, lineupsResponse] = detailResponses;
       const [eventsBody, statsBody, lineupsBody, h2hBody, homeFormBody, awayFormBody] = await Promise.all(
         detailResponses.map(response => response.json())
       );
