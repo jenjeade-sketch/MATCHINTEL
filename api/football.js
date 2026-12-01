@@ -38,6 +38,7 @@ export default async function handler(req, res) {
     }
     params.set("from", from);
     params.set("to", to);
+    params.set("status", "NS");
     params.set("timezone", "Africa/Lagos");
   } else {
     return res.status(400).json({ error: "Unsupported mode." });
