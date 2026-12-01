@@ -61,6 +61,10 @@ function App() {
   const [apiNotice, setApiNotice] = useState("");
   const [liveGroupBy, setLiveGroupBy] = useState("country");
   const [clockNow, setClockNow] = useState(Date.now());
+  const [selectedMatch, setSelectedMatch] = useState(null);
+  const [matchDetails, setMatchDetails] = useState(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState("");
 
   useEffect(() => {
     const timer = window.setInterval(() => setClockNow(Date.now()), 1000);
@@ -258,6 +262,23 @@ function App() {
     else setSession(null);
   }
 
+  async function openMatchDetails(match) {
+    setSelectedMatch(match);
+    setMatchDetails(null);
+    setDetailsError("");
+    setDetailsLoading(true);
+    try {
+      const response = await fetch(`/api/football?mode=details&fixture=${encodeURIComponent(match.id)}`);
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Could not load match details.");
+      setMatchDetails(payload);
+    } catch (error) {
+      setDetailsError(error.message || "Could not load match details.");
+    } finally {
+      setDetailsLoading(false);
+    }
+  }
+
   function toggleFavorite(id) {
     setFavorites(current => current.includes(id)
       ? current.filter(item => item !== id)
@@ -433,9 +454,34 @@ function App() {
             <div className="match-grid">{matches.map(match => <article className="match-card" key={match.id}>
               <div className="match-card-top"><span>{match.country} · {match.league} · {match.sport}</span><button className="star-button" onClick={() => toggleFavorite(match.id)}><Star size={17} fill={favorites.includes(match.id) ? "#f4bd55" : "none"} color={favorites.includes(match.id) ? "#f4bd55" : "currentColor"}/></button></div>
               <div className="teams"><div className="team"><span className="team-mark">{match.home.slice(0,1)}</span><b>{match.home}</b></div><div className="score"><strong>{match.score}</strong><span className={match.live ? "match-live" : "match-time"}>{getLiveClock(match)}</span><small className="kickoff-time">{match.kickoffTime}</small></div><div className="team away"><span className="team-mark away-mark">{match.away.slice(0,1)}</span><b>{match.away}</b></div></div>
-              <div className="match-card-bottom"><span>{favorites.includes(match.id) ? "Saved to this session" : "API-FOOTBALL data"}</span><button onClick={() => go("Predictions")}>Analysis <ChevronRight size={14}/></button></div>
+              <div className="match-card-bottom"><span>{favorites.includes(match.id) ? "Saved to this session" : "API-FOOTBALL data"}</span><button onClick={() => openMatchDetails(match)}>Match details <ChevronRight size={14}/></button></div>
             </article>)}</div>
           </section>)}
+          {selectedMatch && <section className="notice-card" style={{marginTop:24}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
+              <div><div className="eyebrow">MATCH CENTRE DETAILS</div><h2>{selectedMatch.home} vs {selectedMatch.away}</h2><p className="muted">{selectedMatch.league} · {selectedMatch.country}</p></div>
+              <button className="secondary-button" onClick={() => {setSelectedMatch(null);setMatchDetails(null);}}>Close details</button>
+            </div>
+            {detailsLoading && <p className="muted">Loading match events and statistics...</p>}
+            {detailsError && <p className="error-message">{detailsError}</p>}
+            {matchDetails && <>
+              <h3>Match events</h3>
+              {matchDetails.events?.length ? <div style={{display:"grid",gap:10}}>
+                {matchDetails.events.map((event,index)=><div key={event.time?.elapsed+"-"+index} style={{display:"flex",gap:12,alignItems:"flex-start",padding:"10px 0",borderBottom:"1px solid var(--border, rgba(255,255,255,.12))"}}>
+                  <b style={{minWidth:48}}>{event.time?.elapsed ?? "—"}'{event.time?.extra ? `+${event.time.extra}` : ""}</b>
+                  <div><b>{event.type || "Event"}: {event.detail || "Update"}</b><div className="muted">{event.team?.name || ""}{event.player?.name ? ` · ${event.player.name}` : ""}{event.assist?.name ? ` · Assist: ${event.assist.name}` : ""}</div></div>
+                </div>)}
+              </div> : <p className="muted">No events are available for this match yet.</p>}
+              <h3 style={{marginTop:22}}>Match statistics</h3>
+              {matchDetails.statistics?.length ? <div className="feature-grid">
+                {matchDetails.statistics.map((team,index)=><article className="market-card" key={team.team?.id || index}>
+                  <b>{team.team?.name || `Team ${index+1}`}</b>
+                  {(team.statistics || []).map((stat,statIndex)=><div key={stat.type || statIndex} style={{display:"flex",justifyContent:"space-between",gap:12,padding:"5px 0"}}><span>{stat.type}</span><strong>{stat.value ?? "—"}</strong></div>)}
+                </article>)}
+              </div> : <p className="muted">Statistics are not available for this fixture yet.</p>}
+            </>}
+            <p className="demo-note">Events and statistics depend on the competition and provider coverage. Some matches may have limited or no detail data.</p>
+          </section>}
           <p className="demo-note">Football data depends on API coverage, subscription limits and provider update times. Other sports are not connected yet.</p>
         </section>}
 
