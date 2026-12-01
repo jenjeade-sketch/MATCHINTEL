@@ -176,7 +176,7 @@ function App() {
 
     // Refresh live scores automatically while the Live Scores page is open.
     const refreshTimer = activeNav === "Live Scores"
-      ? window.setInterval(loadSportsMatches, 30000)
+      ? window.setInterval(loadSportsMatches, 15 * 60 * 1000)
       : null;
 
     return () => {
