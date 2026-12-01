@@ -68,3 +68,21 @@ main{max-width:1440px;margin:auto}.hero{padding:70px 7% 60px;min-height:450px;di
 .event-row b{font-size:12px}
 .event-row p{margin:5px 0 0;color:var(--muted);font-size:11px;line-height:1.6}
 @media(max-width:600px){.detail-scoreboard{gap:7px;padding:16px 8px}.detail-team{flex-direction:column;gap:7px;font-size:11px}.detail-score strong{font-size:27px}.detail-team .team-mark{width:34px;height:34px;flex-basis:34px}.comparison-table th,.comparison-table td{padding:11px 9px;font-size:11px}.event-timeline{padding:6px 12px}.event-row{grid-template-columns:43px 22px 1fr;gap:8px}}
+
+/* Match lineups */
+.lineups-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.lineup-card{background:var(--surface);border:1px solid var(--border);border-radius:13px;padding:18px;min-width:0}
+.lineup-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:14px;border-bottom:1px solid var(--border)}
+.lineup-heading h3{font:700 16px 'Space Grotesk';margin:0 0 5px}
+.lineup-heading span{font-size:10px;color:var(--muted)}
+.lineup-badge{border:1px solid var(--border);border-radius:20px;padding:6px 9px;white-space:nowrap}
+.lineup-list{display:grid;gap:0;margin-top:8px}
+.lineup-player{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid var(--border);font-size:11px}
+.lineup-number{width:25px;height:25px;display:grid;place-items:center;border-radius:7px;background:var(--surface2);color:var(--gold);font-weight:800}
+.lineup-player-name{font-weight:700;overflow-wrap:anywhere}
+.lineup-position{font-size:9px;color:var(--muted);text-align:right}
+.substitutes-list{margin-top:12px;color:var(--text);font-size:11px}
+.substitutes-list summary{cursor:pointer;color:#70aaff;font-weight:700;padding:7px 0}
+.substitutes-list .lineup-player{padding-left:4px}
+.lineup-coach{font-size:10px;color:var(--muted);margin:12px 0 0}
+@media(max-width:700px){.lineups-grid{grid-template-columns:1fr}.lineup-heading h3{font-size:14px}}
