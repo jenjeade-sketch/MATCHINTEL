@@ -119,8 +119,6 @@ function App() {
           params.set("mode", "live");
         } else if (activeNav === "Fixtures") {
           const today = new Date();
-          const future = new Date(today);
-          future.setDate(future.getDate() + 14);
           const formatDate = date => {
             const year = date.getFullYear();
             const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -129,7 +127,6 @@ function App() {
           };
           params.set("mode", "upcoming");
           params.set("from", formatDate(today));
-          params.set("to", formatDate(future));
         } else {
           params.set("mode", "date");
           params.set("date", new Date().toISOString().slice(0, 10));
@@ -159,9 +156,14 @@ function App() {
           status: item.fixture?.status?.short || new Date(item.fixture?.date).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}),
           live: ["1H","2H","ET","LIVE"].includes(item.fixture?.status?.short)
         }));
+        const visibleMatches = activeNav === "Fixtures"
+          ? mapped.filter(match => ["NS", "TBD"].includes(match.statusShort))
+          : activeNav === "Results"
+            ? mapped.filter(match => ["FT", "AET", "PEN", "AWD", "WO"].includes(match.statusShort))
+            : mapped;
         if (active) {
-          setApiMatches(mapped);
-          if (mapped.length === 0) setApiNotice("No football matches were returned for this view. This may be normal for the selected date or your API plan.");
+          setApiMatches(visibleMatches);
+          if (visibleMatches.length === 0) setApiNotice("No football matches were returned for this view. This may be normal for the selected date or your API plan.");
         }
       } catch (error) {
         if (active) {
