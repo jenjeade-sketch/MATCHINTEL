@@ -26,7 +26,7 @@ const demoMatches = [
 
 const navItems = [
   ["Home", Activity], ["Live Scores", Radio], ["Fixtures", CalendarDays],
-  ["Results", Trophy], ["Livestream", Play], ["Predictions", Target],
+  ["Results", Trophy], ["Standings", BarChart3], ["Livestream", Play], ["Predictions", Target],
   ["Rollover Challenge", TrendingUp], ["Premium", Crown]
 ];
 
@@ -65,6 +65,11 @@ function App() {
   const [matchDetails, setMatchDetails] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
+  const [standingsLeague, setStandingsLeague] = useState("39");
+  const [standingsSeason, setStandingsSeason] = useState(String(new Date().getFullYear()));
+  const [standingsData, setStandingsData] = useState(null);
+  const [standingsLoading, setStandingsLoading] = useState(false);
+  const [standingsError, setStandingsError] = useState("");
 
   useEffect(() => {
     const timer = window.setInterval(() => setClockNow(Date.now()), 1000);
@@ -323,6 +328,23 @@ function App() {
     else setSession(null);
   }
 
+  async function loadStandings(event) {
+    if (event) event.preventDefault();
+    if (!/^\\d+$/.test(standingsLeague) || !/^\\d{4}$/.test(standingsSeason)) {
+      setStandingsError("Enter a valid numeric league ID and four-digit season.");
+      return;
+    }
+    setStandingsLoading(true); setStandingsError(""); setStandingsData(null);
+    try {
+      const response = await fetch(`/api/football?mode=standings&league=${encodeURIComponent(standingsLeague)}&season=${encodeURIComponent(standingsSeason)}`);
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Could not load standings.");
+      const league = payload.response?.[0]?.league;
+      setStandingsData(league ? { league, rows: league.standings?.[0] || [] } : { league: null, rows: [] });
+    } catch (error) { setStandingsError(error.message || "Standings could not be loaded."); }
+    finally { setStandingsLoading(false); }
+  }
+
   async function openMatchDetails(match) {
     setSelectedMatch(match);
     setMatchDetails(null);
@@ -523,6 +545,24 @@ function App() {
             </article>)}</div>
           </section>)}
           <p className="demo-note">Football data depends on API coverage, subscription limits and provider update times. Other sports are not connected yet.</p>
+        </section>}
+
+        {activeNav === "Standings" && <section className="section page-section">
+          <div className="eyebrow">COMPETITION TABLES</div><h2>League standings</h2>
+          <p className="muted">Enter the API-FOOTBALL league ID and season to load the official table for that competition.</p>
+          <form className="standings-toolbar" onSubmit={loadStandings}>
+            <label>League ID<input inputMode="numeric" value={standingsLeague} onChange={e=>setStandingsLeague(e.target.value)} placeholder="e.g. 39" required/></label>
+            <label>Season<input inputMode="numeric" value={standingsSeason} onChange={e=>setStandingsSeason(e.target.value)} placeholder="e.g. 2026" required/></label>
+            <button className="primary-button" disabled={standingsLoading}>{standingsLoading?"Loading...":"Load table"}</button>
+          </form>
+          <p className="demo-note">Example league IDs: Premier League 39, La Liga 140, Bundesliga 78, Serie A 135, Ligue 1 61. Season must be supported by your API plan.</p>
+          {standingsError && <div className="notice-card"><p className="error-message">{standingsError}</p></div>}
+          {standingsData && <>
+            <div className="section-heading"><div><h3>{standingsData.league?.name || "League table"}</h3><p className="muted">{standingsData.league?.country || ""} · {standingsData.league?.season || standingsSeason}</p></div></div>
+            {standingsData.rows.length ? <div className="comparison-table-wrap"><table className="comparison-table standings-table"><thead><tr><th>#</th><th>Team</th><th>MP</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>Pts</th><th>Form</th></tr></thead><tbody>
+              {standingsData.rows.map(row=><tr key={row.team?.id}><td>{row.rank}</td><td><span className="standing-team">{row.team?.logo && <img src={row.team.logo} alt="" loading="lazy"/>}<b>{row.team?.name || "Team"}</b></span></td><td>{row.all?.played ?? "—"}</td><td>{row.all?.win ?? "—"}</td><td>{row.all?.draw ?? "—"}</td><td>{row.all?.lose ?? "—"}</td><td>{row.all?.goals?.for ?? "—"}</td><td>{row.all?.goals?.against ?? "—"}</td><td>{row.goalsDiff ?? "—"}</td><td><b>{row.points ?? "—"}</b></td><td>{row.form || "—"}</td></tr>)}
+            </tbody></table></div> : <div className="notice-card"><p>No standings were returned for this league and season.</p></div>}
+          </>}
         </section>}
 
         {activeNav === "Match Details" && <section className="section page-section match-detail-page">
