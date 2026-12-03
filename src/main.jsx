@@ -110,7 +110,7 @@ function App() {
   const groupedMatches = useMemo(() => {
     const groups = new Map();
     for (const match of filteredMatches) {
-      const label = liveGroupBy === "date" ? match.kickoffDateLabel
+      const label = liveGroupBy === "date" ? match.kickoffDateKey
         : liveGroupBy === "country-league" ? `${match.country || "Other countries"} · ${match.league || "Other competitions"}`
         : liveGroupBy === "league" ? (match.league || "Other competitions")
         : liveGroupBy === "time" ? (match.kickoffTime || "Time unavailable")
@@ -118,7 +118,7 @@ function App() {
       if (!groups.has(label)) groups.set(label, []);
       groups.get(label).push(match);
     }
-    return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    return [...groups.entries()].map(([label, matches]) => [label, matches.sort((a, b) => (a.kickoffTimestamp || 0) - (b.kickoffTimestamp || 0))]).sort((a, b) => a[0].localeCompare(b[0]));
   }, [filteredMatches, liveGroupBy]);
 
   useEffect(() => {
@@ -509,7 +509,7 @@ function App() {
           {apiError && <div className="notice-card"><h3>Sports data unavailable</h3><p>{apiError}</p><p>Check that API_SPORTS_KEY is saved in Vercel and the latest deployment is ready.</p></div>}
           {apiNotice && !apiLoading && <p className="demo-note">{apiNotice}</p>}
           {groupedMatches.map(([groupLabel, matches]) => <section className="match-group" key={groupLabel}>
-            <div className="match-group-heading"><h3>{liveGroupBy === "date" ? groupLabel : groupLabel}</h3><span>{matches.length} {matches.length === 1 ? "match" : "matches"}</span></div>
+            <div className="match-group-heading"><h3>{liveGroupBy === "date" ? (matches[0]?.kickoffDateLabel || groupLabel) : groupLabel}</h3><span>{matches.length} {matches.length === 1 ? "match" : "matches"}</span></div>
             <div className="match-grid">{matches.map(match => <article className="match-card" key={match.id}>
               <div className="match-card-top"><span>{match.country} · {match.league} · {match.sport}</span><button className="star-button" onClick={() => toggleFavorite(match.id)}><Star size={17} fill={favorites.includes(match.id) ? "#f4bd55" : "none"} color={favorites.includes(match.id) ? "#f4bd55" : "currentColor"}/></button></div>
               <div className="teams"><div className="team">{match.homeLogo ? <img className="team-logo" src={match.homeLogo} alt="" loading="lazy"/> : <span className="team-mark">{match.home.slice(0,1)}</span>}<b>{match.home}</b></div><div className="score"><strong>{match.score}</strong><span className={match.live ? "match-live" : "match-time"}>{getLiveClock(match)}</span><small className="kickoff-time">{match.kickoffTime} WAT</small>{!match.live && <small className="kickoff-countdown">{getKickoffCountdown(match)}</small>}</div><div className="team away">{match.awayLogo ? <img className="team-logo" src={match.awayLogo} alt="" loading="lazy"/> : <span className="team-mark away-mark">{match.away.slice(0,1)}</span>}<b>{match.away}</b></div></div>
