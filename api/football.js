@@ -149,7 +149,7 @@ export default async function handler(req, res) {
     }
 
     const upstream = await fetch(
-      `https://v3.football.api-sports.io/fixtures?${params.toString()}`,
+      `https://v3.football.api-sports.io/${mode === "standings" ? "standings" : "fixtures"}?${params.toString()}`,
       {
         method: "GET",
         headers: { "x-apisports-key": apiKey }
