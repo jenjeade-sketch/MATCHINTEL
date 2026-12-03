@@ -35,14 +35,9 @@ export default async function handler(req, res) {
     }
     params.set("date", date);
   } else if (mode === "upcoming") {
-    const from = typeof req.query.from === "string" ? req.query.from : "";
-    const to = typeof req.query.to === "string" ? req.query.to : "";
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
-      return res.status(400).json({ error: "Valid from and to dates are required." });
-    }
-    params.set("from", from);
-    params.set("to", to);
-    params.set("status", "NS");
+    // API-Football supports the next-fixtures filter directly. This avoids
+    // date-range validation issues and keeps kickoff times in Nigeria time.
+    params.set("next", "99");
     params.set("timezone", "Africa/Lagos");
   } else {
     return res.status(400).json({ error: "Unsupported mode." });
