@@ -96,10 +96,22 @@ function App() {
     return `${match.elapsedBase + minutesPassed}'`;
   }
 
+  function getKickoffCountdown(match) {
+    if (!match.kickoffTimestamp || match.kickoffTimestamp <= clockNow) return "";
+    const totalMinutes = Math.floor((match.kickoffTimestamp - clockNow) / 60000);
+    const days = Math.floor(totalMinutes / 1440);
+    const hours = Math.floor((totalMinutes % 1440) / 60);
+    const minutes = totalMinutes % 60;
+    if (days > 0) return `${days}d ${hours}h to kick-off`;
+    if (hours > 0) return `${hours}h ${minutes}m to kick-off`;
+    return `${minutes}m to kick-off`;
+  }
+
   const groupedMatches = useMemo(() => {
     const groups = new Map();
     for (const match of filteredMatches) {
-      const label = liveGroupBy === "date" ? match.kickoffDateKey
+      const label = liveGroupBy === "date" ? match.kickoffDateLabel
+        : liveGroupBy === "country-league" ? `${match.country || "Other countries"} · ${match.league || "Other competitions"}`
         : liveGroupBy === "league" ? (match.league || "Other competitions")
         : liveGroupBy === "time" ? (match.kickoffTime || "Time unavailable")
         : (match.country || "Other countries");
@@ -149,7 +161,10 @@ function App() {
         const mapped = (payload.response || []).map(item => {
           const kickoff = item.fixture?.date ? new Date(item.fixture.date) : null;
           const kickoffDateKey = kickoff && !Number.isNaN(kickoff.getTime())
-            ? `${kickoff.getFullYear()}-${String(kickoff.getMonth() + 1).padStart(2, "0")}-${String(kickoff.getDate()).padStart(2, "0")}`
+            ? new Intl.DateTimeFormat("en-CA", {timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(kickoff)
+            : "Date unavailable";
+          const kickoffDateLabel = kickoff && !Number.isNaN(kickoff.getTime())
+            ? new Intl.DateTimeFormat("en-NG", {timeZone:"Africa/Lagos",weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(kickoff)
             : "Date unavailable";
           return ({
           id: String(item.fixture.id),
@@ -157,7 +172,11 @@ function App() {
           league: item.league?.name || "Football",
           country: item.league?.country || "International",
           kickoffDateKey,
-          kickoffTime: kickoff ? kickoff.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : "Time unavailable",
+          kickoffDateLabel,
+          kickoffTimestamp: kickoff ? kickoff.getTime() : null,
+          kickoffTime: kickoff ? new Intl.DateTimeFormat("en-NG", {timeZone:"Africa/Lagos",hour:"2-digit",minute:"2-digit",hour12:true}).format(kickoff) : "Time unavailable",
+          homeLogo: item.teams?.home?.logo || "",
+          awayLogo: item.teams?.away?.logo || "",
           home: item.teams?.home?.name || "Home",
           away: item.teams?.away?.name || "Away",
           homeTeamId: item.teams?.home?.id ?? null,
@@ -484,16 +503,16 @@ function App() {
           <div className="match-toolbar">
             <div className="sport-tabs"><button className={sport === "All Sports" ? "tab active" : "tab"} onClick={() => setSport("All Sports")}>All Sports</button>
               {sports.map(([, name]) => <button key={name} className={sport === name ? "tab active" : "tab"} onClick={() => setSport(name)}>{name}</button>)}</div>
-            <div className="match-tools-right"><label className="group-select">Group by <select value={liveGroupBy} onChange={e => setLiveGroupBy(e.target.value)}><option value="date">Date</option><option value="country">Country</option><option value="league">League</option><option value="time">Kick-off time</option></select></label><label className="search-box"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search teams, leagues or countries..."/></label></div>
+            <div className="match-tools-right"><label className="group-select">Group by <select value={liveGroupBy} onChange={e => setLiveGroupBy(e.target.value)}><option value="date">Date</option><option value="country-league">Country + League</option><option value="country">Country</option><option value="league">League</option><option value="time">Kick-off time</option></select></label><label className="search-box"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search teams, leagues or countries..."/></label></div>
           </div>
           {apiLoading && <p className="muted">Loading live football data...</p>}
           {apiError && <div className="notice-card"><h3>Sports data unavailable</h3><p>{apiError}</p><p>Check that API_SPORTS_KEY is saved in Vercel and the latest deployment is ready.</p></div>}
           {apiNotice && !apiLoading && <p className="demo-note">{apiNotice}</p>}
           {groupedMatches.map(([groupLabel, matches]) => <section className="match-group" key={groupLabel}>
-            <div className="match-group-heading"><h3>{groupLabel}</h3><span>{matches.length} {matches.length === 1 ? "match" : "matches"}</span></div>
+            <div className="match-group-heading"><h3>{liveGroupBy === "date" ? groupLabel : groupLabel}</h3><span>{matches.length} {matches.length === 1 ? "match" : "matches"}</span></div>
             <div className="match-grid">{matches.map(match => <article className="match-card" key={match.id}>
               <div className="match-card-top"><span>{match.country} · {match.league} · {match.sport}</span><button className="star-button" onClick={() => toggleFavorite(match.id)}><Star size={17} fill={favorites.includes(match.id) ? "#f4bd55" : "none"} color={favorites.includes(match.id) ? "#f4bd55" : "currentColor"}/></button></div>
-              <div className="teams"><div className="team"><span className="team-mark">{match.home.slice(0,1)}</span><b>{match.home}</b></div><div className="score"><strong>{match.score}</strong><span className={match.live ? "match-live" : "match-time"}>{getLiveClock(match)}</span><small className="kickoff-time">{match.kickoffTime}</small></div><div className="team away"><span className="team-mark away-mark">{match.away.slice(0,1)}</span><b>{match.away}</b></div></div>
+              <div className="teams"><div className="team">{match.homeLogo ? <img className="team-logo" src={match.homeLogo} alt="" loading="lazy"/> : <span className="team-mark">{match.home.slice(0,1)}</span>}<b>{match.home}</b></div><div className="score"><strong>{match.score}</strong><span className={match.live ? "match-live" : "match-time"}>{getLiveClock(match)}</span><small className="kickoff-time">{match.kickoffTime} WAT</small>{!match.live && <small className="kickoff-countdown">{getKickoffCountdown(match)}</small>}</div><div className="team away">{match.awayLogo ? <img className="team-logo" src={match.awayLogo} alt="" loading="lazy"/> : <span className="team-mark away-mark">{match.away.slice(0,1)}</span>}<b>{match.away}</b></div></div>
               <div className="match-card-bottom"><span>{favorites.includes(match.id) ? "Saved to this session" : "API-FOOTBALL data"}</span><button onClick={() => openMatchDetails(match)}>Match details <ChevronRight size={14}/></button></div>
             </article>)}</div>
           </section>)}
