@@ -330,7 +330,7 @@ function App() {
 
   async function loadStandings(event) {
     if (event) event.preventDefault();
-    if (!/^\\d+$/.test(standingsLeague) || !/^\\d{4}$/.test(standingsSeason)) {
+    if (!/^\d+$/.test(standingsLeague) || !/^\d{4}$/.test(standingsSeason)) {
       setStandingsError("Enter a valid numeric league ID and four-digit season.");
       return;
     }
