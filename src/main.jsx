@@ -99,7 +99,10 @@ function App() {
   const groupedMatches = useMemo(() => {
     const groups = new Map();
     for (const match of filteredMatches) {
-      const label = liveGroupBy === "league" ? (match.league || "Other competitions") : liveGroupBy === "time" ? (match.kickoffTime || "Time unavailable") : (match.country || "Other countries");
+      const label = liveGroupBy === "date" ? match.kickoffDateKey
+        : liveGroupBy === "league" ? (match.league || "Other competitions")
+        : liveGroupBy === "time" ? (match.kickoffTime || "Time unavailable")
+        : (match.country || "Other countries");
       if (!groups.has(label)) groups.set(label, []);
       groups.get(label).push(match);
     }
@@ -110,6 +113,7 @@ function App() {
     let active = true;
     async function loadSportsMatches() {
       if (!["Live Scores", "Fixtures", "Results"].includes(activeNav)) return;
+      if (activeNav === "Fixtures") setLiveGroupBy("date");
       setApiLoading(true);
       setApiError("");
       setApiNotice("");
@@ -119,6 +123,8 @@ function App() {
           params.set("mode", "live");
         } else if (activeNav === "Fixtures") {
           const today = new Date();
+          const lastDay = new Date(today);
+          lastDay.setDate(lastDay.getDate() + 6);
           const formatDate = date => {
             const year = date.getFullYear();
             const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -127,6 +133,7 @@ function App() {
           };
           params.set("mode", "upcoming");
           params.set("from", formatDate(today));
+          params.set("to", formatDate(lastDay));
         } else {
           params.set("mode", "date");
           params.set("date", new Date().toISOString().slice(0, 10));
@@ -139,12 +146,18 @@ function App() {
             : "";
           throw new Error([payload.error || "Sports data request failed.", providerDetail].filter(Boolean).join(" — "));
         }
-        const mapped = (payload.response || []).map(item => ({
+        const mapped = (payload.response || []).map(item => {
+          const kickoff = item.fixture?.date ? new Date(item.fixture.date) : null;
+          const kickoffDateKey = kickoff && !Number.isNaN(kickoff.getTime())
+            ? `${kickoff.getFullYear()}-${String(kickoff.getMonth() + 1).padStart(2, "0")}-${String(kickoff.getDate()).padStart(2, "0")}`
+            : "Date unavailable";
+          return ({
           id: String(item.fixture.id),
           sport: "Football",
           league: item.league?.name || "Football",
           country: item.league?.country || "International",
-          kickoffTime: item.fixture?.date ? new Date(item.fixture.date).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : "Time unavailable",
+          kickoffDateKey,
+          kickoffTime: kickoff ? kickoff.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : "Time unavailable",
           home: item.teams?.home?.name || "Home",
           away: item.teams?.away?.name || "Away",
           homeTeamId: item.teams?.home?.id ?? null,
@@ -155,7 +168,8 @@ function App() {
           receivedAt: Date.now(),
           status: item.fixture?.status?.short || new Date(item.fixture?.date).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}),
           live: ["1H","2H","ET","LIVE"].includes(item.fixture?.status?.short)
-        }));
+        });
+        });
         const visibleMatches = activeNav === "Fixtures"
           ? mapped.filter(match => ["NS", "TBD"].includes(match.statusShort))
           : activeNav === "Results"
@@ -470,7 +484,7 @@ function App() {
           <div className="match-toolbar">
             <div className="sport-tabs"><button className={sport === "All Sports" ? "tab active" : "tab"} onClick={() => setSport("All Sports")}>All Sports</button>
               {sports.map(([, name]) => <button key={name} className={sport === name ? "tab active" : "tab"} onClick={() => setSport(name)}>{name}</button>)}</div>
-            <div className="match-tools-right"><label className="group-select">Group by <select value={liveGroupBy} onChange={e => setLiveGroupBy(e.target.value)}><option value="country">Country</option><option value="league">League</option><option value="time">Kick-off time</option></select></label><label className="search-box"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search teams, leagues or countries..."/></label></div>
+            <div className="match-tools-right"><label className="group-select">Group by <select value={liveGroupBy} onChange={e => setLiveGroupBy(e.target.value)}><option value="date">Date</option><option value="country">Country</option><option value="league">League</option><option value="time">Kick-off time</option></select></label><label className="search-box"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search teams, leagues or countries..."/></label></div>
           </div>
           {apiLoading && <p className="muted">Loading live football data...</p>}
           {apiError && <div className="notice-card"><h3>Sports data unavailable</h3><p>{apiError}</p><p>Check that API_SPORTS_KEY is saved in Vercel and the latest deployment is ready.</p></div>}
