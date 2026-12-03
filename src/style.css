@@ -108,3 +108,12 @@ main{max-width:1440px;margin:auto}.hero{padding:70px 7% 60px;min-height:450px;di
 
 /* Fixture presentation upgrades */
 .team-logo{width:32px;height:32px;object-fit:contain;flex:0 0 32px;background:#fff;border-radius:50%;padding:3px}.kickoff-countdown{display:block;color:var(--gold);font-size:9px;margin-top:4px;white-space:nowrap}.match-card-top>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:calc(100% - 35px)}.match-group-heading h3{line-height:1.35}@media(max-width:420px){.team-logo{width:26px;height:26px;flex-basis:26px}.teams{gap:5px}.team{gap:5px}.team b{font-size:9px}.score{min-width:62px}}
+
+
+/* Match centre team identities and fixture information */
+.detail-team-logo{width:48px;height:48px;object-fit:contain;flex:0 0 48px;background:#fff;border-radius:50%;padding:4px}
+.detail-score small{font-size:10px;color:var(--muted);text-align:center;max-width:180px}
+.fixture-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:-17px 0 30px;padding:14px 16px;background:var(--surface);border:1px solid var(--border);border-radius:12px}
+.fixture-meta span{display:flex;flex-direction:column;gap:4px;color:var(--text);font-size:11px;overflow-wrap:anywhere}
+.fixture-meta b{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px}
+@media(max-width:600px){.detail-team-logo{width:36px;height:36px;flex-basis:36px}.fixture-meta{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
