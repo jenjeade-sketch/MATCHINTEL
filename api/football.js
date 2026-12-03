@@ -35,22 +35,38 @@ export default async function handler(req, res) {
     }
     params.set("date", date);
   } else if (mode === "upcoming") {
-    // The user's API-Football Free plan supports date-based fixture requests,
-    // but does not allow the "next" filter. Use the requested start date.
-    const date = typeof req.query.from === "string" ? req.query.from : "";
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    // The Free plan supports date-based requests. Limit the range to seven
+    // days so one page load cannot consume an excessive number of API calls.
+    const from = typeof req.query.from === "string" ? req.query.from : "";
+    const to = typeof req.query.to === "string" ? req.query.to : from;
+    const validDate = value => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+      const parsed = new Date(`${value}T00:00:00Z`);
+      return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+    };
+    if (!validDate(from) || !validDate(to)) {
       return res.status(400).json({
-        error: "A valid from date in YYYY-MM-DD format is required."
+        error: "Valid from and to dates in YYYY-MM-DD format are required."
       });
     }
-    params.set("date", date);
+    const start = new Date(`${from}T00:00:00Z`);
+    const end = new Date(`${to}T00:00:00Z`);
+    const dayCount = Math.floor((end - start) / 86400000) + 1;
+    if (dayCount < 1 || dayCount > 7) {
+      return res.status(400).json({
+        error: "Fixtures can be requested for a maximum of seven days at a time."
+      });
+    }
+    params.set("date", from);
   } else {
     return res.status(400).json({ error: "Unsupported mode." });
   }
 
   const cacheKey = mode === "details"
     ? `details:${params.toString()}:${req.query.homeTeam || ""}:${req.query.awayTeam || ""}`
-    : `${mode}:${params.toString()}`;
+    : mode === "upcoming"
+      ? `upcoming:${req.query.from || ""}:${req.query.to || req.query.from || ""}`
+      : `${mode}:${params.toString()}`;
   const cacheTtl = mode === "live" ? 15 * 60 * 1000
     : mode === "upcoming" ? 6 * 60 * 60 * 1000
     : mode === "details" ? 30 * 60 * 1000
@@ -114,6 +130,51 @@ export default async function handler(req, res) {
       };
       responseCache.set(cacheKey, { payload, expiresAt: Date.now() + cacheTtl });
       res.setHeader("Cache-Control", `public, s-maxage=${Math.floor(cacheTtl / 1000)}, stale-while-revalidate=${Math.floor(cacheTtl / 1000)}, stale-if-error=86400`);
+      return res.status(200).json(payload);
+    }
+
+    if (mode === "upcoming") {
+      const from = req.query.from;
+      const to = typeof req.query.to === "string" ? req.query.to : from;
+      const start = new Date(`${from}T00:00:00Z`);
+      const end = new Date(`${to}T00:00:00Z`);
+      const headers = { "x-apisports-key": apiKey };
+      const fixtures = [];
+
+      // Fetch one date at a time using the provider's supported Free-plan filter.
+      for (let day = new Date(start); day <= end; day.setUTCDate(day.getUTCDate() + 1)) {
+        const date = day.toISOString().slice(0, 10);
+        const dailyResponse = await fetch(
+          `https://v3.football.api-sports.io/fixtures?date=${date}`,
+          { method: "GET", headers }
+        );
+        const dailyBody = await dailyResponse.json();
+        if (!dailyResponse.ok || (dailyBody.errors && Object.keys(dailyBody.errors).length > 0)) {
+          const providerDetail = dailyBody.errors || dailyBody.message || dailyResponse.statusText;
+          const providerText = JSON.stringify(providerDetail).toLowerCase();
+          const rateLimited = dailyResponse.status === 429 || /limit|quota|requests/.test(providerText);
+          res.setHeader("Cache-Control", "no-store");
+          if (rateLimited) res.setHeader("Retry-After", "3600");
+          return res.status(rateLimited ? 429 : 502).json({
+            error: rateLimited
+              ? "The sports data provider daily request limit has been reached."
+              : "The sports data provider returned an error.",
+            providerStatus: dailyResponse.status,
+            details: providerDetail,
+            requestMode: mode,
+            failedDate: date,
+            retryAfterSeconds: rateLimited ? 3600 : null
+          });
+        }
+        fixtures.push(...(dailyBody.response || []));
+      }
+
+      const payload = { results: fixtures.length, response: fixtures };
+      res.setHeader(
+        "Cache-Control",
+        `public, s-maxage=${Math.floor(cacheTtl / 1000)}, stale-while-revalidate=${Math.floor(cacheTtl / 1000)}, stale-if-error=86400`
+      );
+      responseCache.set(cacheKey, { payload, expiresAt: Date.now() + cacheTtl });
       return res.status(200).json(payload);
     }
 
