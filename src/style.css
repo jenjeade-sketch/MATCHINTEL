@@ -105,3 +105,6 @@ main{max-width:1440px;margin:auto}.hero{padding:70px 7% 60px;min-height:450px;di
 .h2h-row small{grid-column:2/5;color:var(--muted);font-size:9px}
 .h2h-row b{overflow-wrap:anywhere}
 @media(max-width:700px){.form-comparison-grid{grid-template-columns:1fr}.h2h-row{grid-template-columns:68px minmax(0,1fr) auto minmax(0,1fr);gap:5px;font-size:9px}}
+
+/* Fixture presentation upgrades */
+.team-logo{width:32px;height:32px;object-fit:contain;flex:0 0 32px;background:#fff;border-radius:50%;padding:3px}.kickoff-countdown{display:block;color:var(--gold);font-size:9px;margin-top:4px;white-space:nowrap}.match-card-top>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:calc(100% - 35px)}.match-group-heading h3{line-height:1.35}@media(max-width:420px){.team-logo{width:26px;height:26px;flex-basis:26px}.teams{gap:5px}.team{gap:5px}.team b{font-size:9px}.score{min-width:62px}}
