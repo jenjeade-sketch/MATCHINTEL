@@ -1,3 +1,5 @@
+// Vercel may reuse an instance, but the CDN cache headers below are the
+// primary protection against spending provider requests on every visitor.
 const responseCache = new Map();
 
 export default async function handler(req, res) {
@@ -55,7 +57,7 @@ export default async function handler(req, res) {
     : 30 * 60 * 1000;
   const cached = responseCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
-    res.setHeader("Cache-Control", `s-maxage=${Math.floor(cacheTtl / 1000)}, stale-while-revalidate=${Math.floor(cacheTtl / 1000)}`);
+    res.setHeader("Cache-Control", `public, s-maxage=${Math.floor(cacheTtl / 1000)}, stale-while-revalidate=${Math.floor(cacheTtl / 1000)}, stale-if-error=86400`);
     return res.status(200).json(cached.payload);
   }
 
@@ -86,9 +88,17 @@ export default async function handler(req, res) {
         errors => errors && Object.keys(errors).length > 0
       );
       if (!eventsResponse.ok || !statsResponse.ok || providerErrors.length) {
-        return res.status(502).json({
-          error: "The provider could not load match details.",
-          details: providerErrors
+        const providerText = JSON.stringify(providerErrors).toLowerCase();
+        const rateLimited = /limit|quota|requests/.test(providerText);
+        res.setHeader("Cache-Control", "no-store");
+        if (rateLimited) res.setHeader("Retry-After", "3600");
+        return res.status(rateLimited ? 429 : 502).json({
+          error: rateLimited
+            ? "The sports data provider daily request limit has been reached."
+            : "The provider could not load match details.",
+          details: providerErrors,
+          requestMode: mode,
+          retryAfterSeconds: rateLimited ? 3600 : null
         });
       }
       const lineupsAvailable = lineupsResponse.ok &&
@@ -103,7 +113,7 @@ export default async function handler(req, res) {
         awayRecent: awayFormBody?.response || []
       };
       responseCache.set(cacheKey, { payload, expiresAt: Date.now() + cacheTtl });
-      res.setHeader("Cache-Control", `s-maxage=${Math.floor(cacheTtl / 1000)}, stale-while-revalidate=${Math.floor(cacheTtl / 1000)}`);
+      res.setHeader("Cache-Control", `public, s-maxage=${Math.floor(cacheTtl / 1000)}, stale-while-revalidate=${Math.floor(cacheTtl / 1000)}, stale-if-error=86400`);
       return res.status(200).json(payload);
     }
 
@@ -118,17 +128,25 @@ export default async function handler(req, res) {
     const body = await upstream.json();
 
     if (!upstream.ok || (body.errors && Object.keys(body.errors).length > 0)) {
-      return res.status(502).json({
-        error: "The sports data provider returned an error.",
+      const providerDetail = body.errors || body.message || upstream.statusText;
+      const providerText = JSON.stringify(providerDetail).toLowerCase();
+      const rateLimited = upstream.status === 429 || /limit|quota|requests/.test(providerText);
+      res.setHeader("Cache-Control", "no-store");
+      if (rateLimited) res.setHeader("Retry-After", "3600");
+      return res.status(rateLimited ? 429 : 502).json({
+        error: rateLimited
+          ? "The sports data provider daily request limit has been reached."
+          : "The sports data provider returned an error.",
         providerStatus: upstream.status,
-        details: body.errors || body.message || upstream.statusText,
-        requestMode: mode
+        details: providerDetail,
+        requestMode: mode,
+        retryAfterSeconds: rateLimited ? 3600 : null
       });
     }
 
     res.setHeader(
       "Cache-Control",
-      `s-maxage=${Math.floor(cacheTtl / 1000)}, stale-while-revalidate=${Math.floor(cacheTtl / 1000)}`
+      `public, s-maxage=${Math.floor(cacheTtl / 1000)}, stale-while-revalidate=${Math.floor(cacheTtl / 1000)}, stale-if-error=86400`
     );
 
     const payload = {
