@@ -21,7 +21,7 @@ export default async function handler(req, res) {
   if (mode === "standings") {
     const league = typeof req.query.league === "string" ? req.query.league : "";
     const season = typeof req.query.season === "string" ? req.query.season : "";
-    if (!/^\\d+$/.test(league) || !/^\\d{4}$/.test(season)) {
+    if (!/^\d+$/.test(league) || !/^\d{4}$/.test(season)) {
       return res.status(400).json({ error: "A valid league ID and four-digit season are required." });
     }
     params.set("league", league);
@@ -74,14 +74,17 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Unsupported mode." });
   }
 
-  const cacheKey = mode === "standings"\n    ? `standings:${params.toString()}`\n    : mode === "details"
+  const cacheKey = mode === "standings"
+    ? `standings:${params.toString()}`
+    : mode === "details"
     ? `details:${params.toString()}:${req.query.homeTeam || ""}:${req.query.awayTeam || ""}`
     : mode === "upcoming"
       ? `upcoming:${req.query.from || ""}:${req.query.to || req.query.from || ""}`
       : `${mode}:${params.toString()}`;
   const cacheTtl = mode === "live" ? 15 * 60 * 1000
     : mode === "upcoming" ? 6 * 60 * 60 * 1000
-    : mode === "standings" ? 6 * 60 * 60 * 1000\n    : mode === "details" ? 30 * 60 * 1000
+    : mode === "standings" ? 6 * 60 * 60 * 1000
+    : mode === "details" ? 30 * 60 * 1000
     : 30 * 60 * 1000;
   const cached = responseCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
