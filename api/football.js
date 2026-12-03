@@ -57,9 +57,10 @@ export default async function handler(req, res) {
         error: "Your current API plan supports a maximum three-day fixtures window."
       });
     }
-    params.set("from", from);
-    params.set("to", to);
-    params.set("status", "NS");
+    // API-Football rejects the range-only request on this account unless
+    // a league and season are supplied. Keep this endpoint on the supported
+    // single-date query until we can select leagues/seasons explicitly.
+    params.set("date", from);
     params.set("timezone", "Africa/Lagos");
   } else {
     return res.status(400).json({ error: "Unsupported mode." });
