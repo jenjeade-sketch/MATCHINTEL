@@ -177,6 +177,12 @@ function App() {
           kickoffTime: kickoff ? new Intl.DateTimeFormat("en-NG", {timeZone:"Africa/Lagos",hour:"2-digit",minute:"2-digit",hour12:true}).format(kickoff) : "Time unavailable",
           homeLogo: item.teams?.home?.logo || "",
           awayLogo: item.teams?.away?.logo || "",
+          venue: item.fixture?.venue?.name || "",
+          city: item.fixture?.venue?.city || "",
+          referee: item.fixture?.referee || "",
+          round: item.league?.round || "",
+          season: item.league?.season || null,
+          statusLong: item.fixture?.status?.long || "",
           home: item.teams?.home?.name || "Home",
           away: item.teams?.away?.name || "Away",
           homeTeamId: item.teams?.home?.id ?? null,
@@ -526,10 +532,22 @@ function App() {
             <h2>{selectedMatch.home} vs {selectedMatch.away}</h2>
             <p className="muted">{selectedMatch.country} · {selectedMatch.league} · {selectedMatch.kickoffTime}</p>
             <div className="detail-scoreboard">
-              <div className="detail-team"><span className="team-mark">{selectedMatch.home.slice(0,1)}</span><b>{selectedMatch.home}</b></div>
-              <div className="detail-score"><strong>{selectedMatch.score}</strong><span>{getLiveClock(selectedMatch)}</span></div>
-              <div className="detail-team"><span className="team-mark away-mark">{selectedMatch.away.slice(0,1)}</span><b>{selectedMatch.away}</b></div>
+              <div className="detail-team">
+                {selectedMatch.homeLogo ? <img className="detail-team-logo" src={selectedMatch.homeLogo} alt="" /> : <span className="team-mark">{selectedMatch.home.slice(0,1)}</span>}
+                <b>{selectedMatch.home}</b>
+              </div>
+              <div className="detail-score"><strong>{selectedMatch.score}</strong><span>{getLiveClock(selectedMatch)}</span>{selectedMatch.statusLong && <small>{selectedMatch.statusLong}</small>}</div>
+              <div className="detail-team">
+                {selectedMatch.awayLogo ? <img className="detail-team-logo" src={selectedMatch.awayLogo} alt="" /> : <span className="team-mark away-mark">{selectedMatch.away.slice(0,1)}</span>}
+                <b>{selectedMatch.away}</b>
+              </div>
             </div>
+            {(selectedMatch.venue || selectedMatch.round || selectedMatch.referee) && <div className="fixture-meta">
+              {selectedMatch.venue && <span><b>Venue</b>{selectedMatch.venue}{selectedMatch.city ? `, ${selectedMatch.city}` : ""}</span>}
+              {selectedMatch.round && <span><b>Round</b>{selectedMatch.round}</span>}
+              {selectedMatch.referee && <span><b>Referee</b>{selectedMatch.referee}</span>}
+              {selectedMatch.season && <span><b>Season</b>{selectedMatch.season}</span>}
+            </div>}
             {matchDetails && <section className="detail-section">
               <div className="section-heading"><div><div className="eyebrow">FORM & HISTORY</div><h2>Recent form and head-to-head</h2></div></div>
               <div className="form-comparison-grid">
