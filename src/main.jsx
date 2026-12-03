@@ -124,7 +124,7 @@ function App() {
         } else if (activeNav === "Fixtures") {
           const today = new Date();
           const lastDay = new Date(today);
-          lastDay.setDate(lastDay.getDate() + 6);
+          lastDay.setDate(lastDay.getDate() + 2);
           const formatDate = date => {
             const year = date.getFullYear();
             const month = String(date.getMonth() + 1).padStart(2, "0");
