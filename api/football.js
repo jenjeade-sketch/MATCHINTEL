@@ -35,8 +35,8 @@ export default async function handler(req, res) {
     }
     params.set("date", date);
   } else if (mode === "upcoming") {
-    // The Free plan supports date-based requests. Limit the range to seven
-    // days so one page load cannot consume an excessive number of API calls.
+    // This Free plan accepts a short date range, not the date/next filters.
+    // API-Football validates the range together with status and timezone.
     const from = typeof req.query.from === "string" ? req.query.from : "";
     const to = typeof req.query.to === "string" ? req.query.to : from;
     const validDate = value => {
@@ -52,12 +52,15 @@ export default async function handler(req, res) {
     const start = new Date(`${from}T00:00:00Z`);
     const end = new Date(`${to}T00:00:00Z`);
     const dayCount = Math.floor((end - start) / 86400000) + 1;
-    if (dayCount < 1 || dayCount > 7) {
+    if (dayCount < 1 || dayCount > 3) {
       return res.status(400).json({
-        error: "Fixtures can be requested for a maximum of seven days at a time."
+        error: "Your current API plan supports a maximum three-day fixtures window."
       });
     }
-    params.set("date", from);
+    params.set("from", from);
+    params.set("to", to);
+    params.set("status", "NS");
+    params.set("timezone", "Africa/Lagos");
   } else {
     return res.status(400).json({ error: "Unsupported mode." });
   }
@@ -130,51 +133,6 @@ export default async function handler(req, res) {
       };
       responseCache.set(cacheKey, { payload, expiresAt: Date.now() + cacheTtl });
       res.setHeader("Cache-Control", `public, s-maxage=${Math.floor(cacheTtl / 1000)}, stale-while-revalidate=${Math.floor(cacheTtl / 1000)}, stale-if-error=86400`);
-      return res.status(200).json(payload);
-    }
-
-    if (mode === "upcoming") {
-      const from = req.query.from;
-      const to = typeof req.query.to === "string" ? req.query.to : from;
-      const start = new Date(`${from}T00:00:00Z`);
-      const end = new Date(`${to}T00:00:00Z`);
-      const headers = { "x-apisports-key": apiKey };
-      const fixtures = [];
-
-      // Fetch one date at a time using the provider's supported Free-plan filter.
-      for (let day = new Date(start); day <= end; day.setUTCDate(day.getUTCDate() + 1)) {
-        const date = day.toISOString().slice(0, 10);
-        const dailyResponse = await fetch(
-          `https://v3.football.api-sports.io/fixtures?date=${date}`,
-          { method: "GET", headers }
-        );
-        const dailyBody = await dailyResponse.json();
-        if (!dailyResponse.ok || (dailyBody.errors && Object.keys(dailyBody.errors).length > 0)) {
-          const providerDetail = dailyBody.errors || dailyBody.message || dailyResponse.statusText;
-          const providerText = JSON.stringify(providerDetail).toLowerCase();
-          const rateLimited = dailyResponse.status === 429 || /limit|quota|requests/.test(providerText);
-          res.setHeader("Cache-Control", "no-store");
-          if (rateLimited) res.setHeader("Retry-After", "3600");
-          return res.status(rateLimited ? 429 : 502).json({
-            error: rateLimited
-              ? "The sports data provider daily request limit has been reached."
-              : "The sports data provider returned an error.",
-            providerStatus: dailyResponse.status,
-            details: providerDetail,
-            requestMode: mode,
-            failedDate: date,
-            retryAfterSeconds: rateLimited ? 3600 : null
-          });
-        }
-        fixtures.push(...(dailyBody.response || []));
-      }
-
-      const payload = { results: fixtures.length, response: fixtures };
-      res.setHeader(
-        "Cache-Control",
-        `public, s-maxage=${Math.floor(cacheTtl / 1000)}, stale-while-revalidate=${Math.floor(cacheTtl / 1000)}, stale-if-error=86400`
-      );
-      responseCache.set(cacheKey, { payload, expiresAt: Date.now() + cacheTtl });
       return res.status(200).json(payload);
     }
 
