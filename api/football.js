@@ -35,10 +35,15 @@ export default async function handler(req, res) {
     }
     params.set("date", date);
   } else if (mode === "upcoming") {
-    // API-Football supports the next-fixtures filter directly. This avoids
-    // date-range validation issues and keeps kickoff times in Nigeria time.
-    params.set("next", "99");
-    params.set("timezone", "Africa/Lagos");
+    // The user's API-Football Free plan supports date-based fixture requests,
+    // but does not allow the "next" filter. Use the requested start date.
+    const date = typeof req.query.from === "string" ? req.query.from : "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return res.status(400).json({
+        error: "A valid from date in YYYY-MM-DD format is required."
+      });
+    }
+    params.set("date", date);
   } else {
     return res.status(400).json({ error: "Unsupported mode." });
   }
